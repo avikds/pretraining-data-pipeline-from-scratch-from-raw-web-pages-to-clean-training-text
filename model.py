@@ -278,3 +278,75 @@ def identify_language(text, lms, max_chars=400):
 
     return best_language, float(margin)
 
+# Step 4 - mask_pii
+EMAIL_RE = re.compile(
+    r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"
+)
+
+IP_RE = re.compile(
+    r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\.?\d)"
+)
+
+PHONE_RE = re.compile(
+    r"(?<![\d+])(?:\+?1[-. ])?(?:\(\d{3}\) ?|\d{3}[-. ])\d{3}[-. ]\d{4}(?!\d)"
+)
+
+
+def mask_pii(text):
+    """
+    Replace personally identifiable information with placeholders.
+
+    The masking operations are performed in the following order:
+    1. E-mail addresses are replaced with [EMAIL].
+    2. Valid IPv4 addresses are replaced with [IP].
+    3. Phone numbers are replaced with [PHONE].
+
+    IPv4 addresses are masked only when all four octets are
+    between 0 and 255, inclusive.
+
+    Args:
+        text (str): Input text containing potentially sensitive information.
+
+    Returns:
+        tuple: A tuple containing:
+            - masked_text (str): Text with personal information masked.
+            - counts (dict): Number of replacements for each category,
+              with keys "email", "ip", and "phone".
+    """
+
+    # 1. Mask e-mail addresses.
+    text, email_count = EMAIL_RE.subn("[EMAIL]", text)
+
+    # 2. Mask valid IPv4 addresses.
+    # Invalid addresses are retained without modification.
+    ip_count = 0
+
+    def replace_ip(match):
+        """Replace an IPv4 address only if all octets are valid."""
+        nonlocal ip_count
+
+        ip_address = match.group(0)
+        octets = ip_address.split(".")
+
+        # Every IPv4 octet must be within the range 0-255.
+        if all(int(octet) <= 255 for octet in octets):
+            ip_count += 1
+            return "[IP]"
+
+        # Preserve invalid IPv4 addresses.
+        return ip_address
+
+    text = IP_RE.sub(replace_ip, text)
+
+    # 3. Mask phone numbers.
+    text, phone_count = PHONE_RE.subn("[PHONE]", text)
+
+    # Return masked text and replacement counts.
+    counts = {
+        "email": email_count,
+        "ip": ip_count,
+        "phone": phone_count
+    }
+
+    return text, counts
+
