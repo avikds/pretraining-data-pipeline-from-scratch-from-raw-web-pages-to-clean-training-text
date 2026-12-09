@@ -350,3 +350,100 @@ def mask_pii(text):
 
     return text, counts
 
+# Step 5 - quality_rules
+def quality_rules(text, min_words=30, max_words=5000, min_mean_len=3.0,
+                  max_mean_len=10.0, max_ellipsis=0.3, min_alpha=0.8):
+    """
+    Check the quality of text using four rule-based filters.
+
+    Rules:
+    1. word_count: Checks whether the number of words is within
+       the specified minimum and maximum limits.
+    2. mean_word_length: Checks whether the average word length
+       is within the specified range.
+    3. ellipsis_lines: Checks whether the proportion of non-empty
+       lines ending with an ellipsis exceeds the allowed maximum.
+    4. alphabetic_words: Checks whether the proportion of words
+       containing at least one alphabetic character meets the
+       specified minimum.
+
+    Args:
+        text (str): Input text to evaluate.
+        min_words (int): Minimum permitted word count.
+        max_words (int): Maximum permitted word count.
+        min_mean_len (float): Minimum permitted mean word length.
+        max_mean_len (float): Maximum permitted mean word length.
+        max_ellipsis (float): Maximum permitted share of lines
+                              ending with an ellipsis.
+        min_alpha (float): Minimum permitted share of words
+                           containing at least one alphabetic character.
+
+    Returns:
+        list: Names of the broken rules in the required order.
+              An empty list indicates that the text passes all rules.
+    """
+
+    # Split the text into words.
+    words = text.split()
+
+    # Extract non-empty lines.
+    lines = [
+        line for line in text.split("\n")
+        if line.strip()
+    ]
+
+    broken_rules = []
+
+    # ---------------------------------------------------------
+    # Rule 1: Word count
+    # ---------------------------------------------------------
+    word_count = len(words)
+
+    if word_count < min_words or word_count > max_words:
+        broken_rules.append("word_count")
+
+    # ---------------------------------------------------------
+    # Rule 2: Mean word length
+    # ---------------------------------------------------------
+    if words:
+        mean_word_length = sum(len(word) for word in words) / len(words)
+    else:
+        mean_word_length = 0.0
+
+    if mean_word_length < min_mean_len or mean_word_length > max_mean_len:
+        broken_rules.append("mean_word_length")
+
+    # ---------------------------------------------------------
+    # Rule 3: Ellipsis lines
+    # ---------------------------------------------------------
+    if lines:
+        ellipsis_count = sum(
+            line.rstrip().endswith(("...", "…"))
+            for line in lines
+        )
+
+        ellipsis_share = ellipsis_count / len(lines)
+    else:
+        ellipsis_share = 0.0
+
+    if ellipsis_share > max_ellipsis:
+        broken_rules.append("ellipsis_lines")
+
+    # ---------------------------------------------------------
+    # Rule 4: Alphabetic words
+    # ---------------------------------------------------------
+    if words:
+        alphabetic_count = sum(
+            any(character.isalpha() for character in word)
+            for word in words
+        )
+
+        alphabetic_share = alphabetic_count / len(words)
+    else:
+        alphabetic_share = 0.0
+
+    if alphabetic_share < min_alpha:
+        broken_rules.append("alphabetic_words")
+
+    return broken_rules
+

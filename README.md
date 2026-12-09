@@ -14,6 +14,7 @@ python scaffold.py
 - [x] **2.** CharLM
 - [x] **3.** identify_language
 - [x] **4.** mask_pii
+- [x] **5.** quality_rules
 
 ---
 
