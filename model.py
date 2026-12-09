@@ -447,3 +447,44 @@ def quality_rules(text, min_words=30, max_words=5000, min_mean_len=3.0,
 
     return broken_rules
 
+# Step 6 - hashed_features
+import numpy as np
+
+
+def hashed_features(text, dim=1024):
+    """
+    Convert text into a fixed-length vector of hashed word counts.
+
+    Each word is converted to lowercase and assigned to a bucket
+    using stable_hash(word) % dim.
+
+    The resulting NumPy array contains the number of words assigned
+    to each bucket.
+
+    Args:
+        text (str): Input text.
+        dim (int): Number of feature buckets. Defaults to 1024.
+
+    Returns:
+        np.ndarray: A float array of shape (dim,), where each element
+                    represents the count of words assigned to that bucket.
+    """
+
+    if dim <= 0:
+        raise ValueError("dim must be a positive integer.")
+
+    # Initialize a zero-filled feature vector.
+    features = np.zeros(dim, dtype=float)
+
+    # Split the lowercased text into individual words.
+    words = text.lower().split()
+
+    # Assign each word to its corresponding hash bucket.
+    for word in words:
+        bucket = stable_hash(word) % dim
+
+        # Increment the count of the corresponding bucket.
+        features[bucket] += 1.0
+
+    return features
+
