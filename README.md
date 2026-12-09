@@ -12,6 +12,7 @@ python scaffold.py
 
 - [x] **1.** html_to_text
 - [x] **2.** CharLM
+- [x] **3.** identify_language
 
 ---
 

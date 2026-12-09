@@ -224,3 +224,57 @@ class CharLM:
         # Return the average bits per character.
         return total_bits / len(text)
 
+# Step 3 - identify_language
+def identify_language(text, lms, max_chars=400):
+    """
+    Identify the language of a text using character n-gram language models.
+
+    Each language model evaluates the first max_chars characters of the
+    input text. The language with the lowest bits-per-character score wins.
+
+    If multiple languages have the same score, the language name that
+    comes first alphabetically is selected.
+
+    Args:
+        text (str): Text whose language needs to be identified.
+        lms (dict): Dictionary mapping language names to trained CharLM
+                    instances.
+        max_chars (int): Maximum number of characters to evaluate.
+
+    Returns:
+        tuple: (language, margin), where:
+            - language (str): Predicted language.
+            - margin (float): Difference between the second-lowest and
+                              lowest bits-per-character scores.
+              Returns 0.0 when only one language model is available.
+    """
+
+    if not lms:
+        raise ValueError("At least one language model is required.")
+
+    # Consider only the first max_chars characters of the input text.
+    prefix = text[:max_chars]
+
+    # Calculate the bits-per-character score for every language model.
+    scores = [
+        (lm.bits_per_char(prefix), language)
+        for language, lm in lms.items()
+    ]
+
+    # Sort by score in ascending order.
+    # If scores are equal, alphabetical language order breaks the tie.
+    scores.sort(key=lambda item: (item[0], item[1]))
+
+    # The language with the lowest score is the predicted language.
+    best_score, best_language = scores[0]
+
+    # Calculate the margin between the best and second-best scores.
+    # A single language model gives a margin of 0.0.
+    if len(scores) > 1:
+        second_best_score = scores[1][0]
+        margin = second_best_score - best_score
+    else:
+        margin = 0.0
+
+    return best_language, float(margin)
+
