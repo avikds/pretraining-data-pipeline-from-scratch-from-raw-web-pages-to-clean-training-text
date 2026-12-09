@@ -1047,3 +1047,265 @@ def cluster_duplicates(shingle_sets, candidates, threshold=0.6):
 
     return representatives
 
+# Step 14 - run_pipeline
+def run_pipeline(pages, lms, model, threshold, target="en",
+                 max_docs=10, jaccard=0.6):
+    """
+    Run the complete web-page pretraining data-cleaning pipeline.
+
+    Processing stages:
+    1. Extract plain text from every HTML page.
+    2. Remove lines repeated across multiple documents.
+    3. Reject empty documents.
+    4. Reject documents failing rule-based quality checks.
+    5. Reject documents written in a language other than target.
+    6. Mask personally identifiable information.
+    7. Reject documents below the learned quality threshold.
+    8. Detect and remove near-duplicate documents.
+
+    The first check failed determines a page's fate. Pages rejected
+    at one stage do not participate in subsequent stages.
+
+    Args:
+        pages (list): List of HTML page source strings.
+        lms (dict): Dictionary mapping language names to trained
+                    CharLM models.
+        model (QualityModel): Trained quality classifier.
+        threshold (float): Minimum quality score required to retain
+                           a page.
+        target (str): Target language. Defaults to "en".
+        max_docs (int): Repeated-line removal threshold.
+                        Defaults to 10.
+        jaccard (float): Minimum Jaccard similarity for confirming
+                         near-duplicate documents. Defaults to 0.6.
+
+    Returns:
+        dict: Pipeline results containing:
+            texts: Final cleaned texts of retained pages.
+            kept: Original indices of retained pages.
+            fate: Final fate of every input page.
+            counts: Number of pages at each stage.
+            lines_removed: Total number of removed lines.
+            rule_failures: Number of pages breaking each quality rule.
+            pii: Total number of masked PII instances.
+            candidate_pairs: Number of LSH candidate pairs.
+    """
+
+    # ---------------------------------------------------------
+    # Initialize pipeline statistics.
+    # ---------------------------------------------------------
+
+    n_pages = len(pages)
+
+    # Each page will eventually receive exactly one fate.
+    fate = [None] * n_pages
+
+    # Track failures of individual rule-based quality checks.
+    rule_failures = {
+        "word_count": 0,
+        "mean_word_length": 0,
+        "ellipsis_lines": 0,
+        "alphabetic_words": 0
+    }
+
+    # Track total personal information masked.
+    pii_totals = {
+        "email": 0,
+        "ip": 0,
+        "phone": 0
+    }
+
+    # ---------------------------------------------------------
+    # Stage 1: HTML-to-text extraction.
+    # ---------------------------------------------------------
+
+    extracted_texts = [
+        html_to_text(page)
+        for page in pages
+    ]
+
+    # ---------------------------------------------------------
+    # Stage 2: Remove repeated lines across the entire crawl.
+    # ---------------------------------------------------------
+
+    deduplicated_texts = dedup_lines(
+        extracted_texts,
+        max_docs=max_docs
+    )
+
+    # Count the number of lines in a document.
+    # An empty document contributes zero lines.
+    def count_lines(text):
+        return len(text.split("\n")) if text else 0
+
+    # Calculate the total number of lines before and after
+    # repeated-line removal.
+    lines_before = sum(
+        count_lines(text) for text in extracted_texts
+    )
+
+    lines_after = sum(
+        count_lines(text) for text in deduplicated_texts
+    )
+
+    lines_removed = lines_before - lines_after
+
+    # ---------------------------------------------------------
+    # Stages 3-7: Per-page filtering.
+    # ---------------------------------------------------------
+
+    # Store the original indices of pages that pass every check.
+    eligible_indices = []
+
+    # Store their corresponding masked texts.
+    eligible_texts = []
+
+    for i, text in enumerate(deduplicated_texts):
+
+        # -----------------------------------------------------
+        # Stage 3: Reject empty documents.
+        # -----------------------------------------------------
+
+        if text == "":
+            fate[i] = "empty"
+            continue
+
+        # -----------------------------------------------------
+        # Stage 4: Apply rule-based quality filters.
+        # -----------------------------------------------------
+
+        failures = quality_rules(text)
+
+        # Count every broken rule, including multiple failures
+        # from the same document.
+        for rule in failures:
+            rule_failures[rule] += 1
+
+        if failures:
+            fate[i] = "rules"
+            continue
+
+        # -----------------------------------------------------
+        # Stage 5: Identify the language.
+        # -----------------------------------------------------
+
+        language, _ = identify_language(text, lms)
+
+        if language != target:
+            fate[i] = "language"
+            continue
+
+        # -----------------------------------------------------
+        # Stage 6: Mask personally identifiable information.
+        # -----------------------------------------------------
+
+        masked_text, pii_counts = mask_pii(text)
+
+        # Accumulate PII replacement counts.
+        for key in pii_totals:
+            pii_totals[key] += pii_counts[key]
+
+        # From this stage onward, use the masked text.
+        text = masked_text
+
+        # -----------------------------------------------------
+        # Stage 7: Apply the learned quality classifier.
+        # -----------------------------------------------------
+
+        quality_score = model.score(text)
+
+        if quality_score < threshold:
+            fate[i] = "classifier"
+            continue
+
+        # The page has passed all filtering checks.
+        eligible_indices.append(i)
+        eligible_texts.append(text)
+
+    # ---------------------------------------------------------
+    # Stage 8: Near-duplicate detection.
+    # ---------------------------------------------------------
+
+    candidate_pairs_count = 0
+
+    if eligible_texts:
+
+        # Generate word shingles for every eligible document.
+        shingle_sets = [
+            word_shingles(text)
+            for text in eligible_texts
+        ]
+
+        # Generate a MinHash signature for every shingle set.
+        # Default parameters: num_hashes=60, seed=0.
+        signatures = np.stack([
+            minhash_signature(shingles)
+            for shingles in shingle_sets
+        ])
+
+        # Generate candidate document pairs using LSH.
+        # Default parameter: bands=20.
+        candidates = lsh_candidates(signatures)
+
+        # Record the number of candidate pairs returned by LSH.
+        candidate_pairs_count = len(candidates)
+
+        # Confirm candidate pairs using true Jaccard similarity
+        # and group the near-duplicates into clusters.
+        representatives = cluster_duplicates(
+            shingle_sets,
+            candidates,
+            threshold=jaccard
+        )
+
+        # Keep the first document in each cluster and reject
+        # all other documents belonging to that cluster.
+        for local_index, representative in enumerate(representatives):
+
+            original_index = eligible_indices[local_index]
+
+            if local_index == representative:
+                fate[original_index] = "kept"
+            else:
+                fate[original_index] = "near_duplicate"
+
+    # ---------------------------------------------------------
+    # Final results and page accounting.
+    # ---------------------------------------------------------
+
+    # Original indices of all retained pages, in ascending order.
+    kept = [
+        i
+        for i, page_fate in enumerate(fate)
+        if page_fate == "kept"
+    ]
+
+    # Retrieve the masked texts of retained pages in original order.
+    final_texts = [
+        eligible_texts[eligible_indices.index(i)]
+        for i in kept
+    ]
+
+    # Count pages assigned to each fate.
+    counts = {
+        "input": n_pages,
+        "empty": fate.count("empty"),
+        "rules": fate.count("rules"),
+        "language": fate.count("language"),
+        "classifier": fate.count("classifier"),
+        "near_duplicate": fate.count("near_duplicate"),
+        "kept": fate.count("kept")
+    }
+
+    # Return the complete pipeline report.
+    return {
+        "texts": final_texts,
+        "kept": kept,
+        "fate": fate,
+        "counts": counts,
+        "lines_removed": lines_removed,
+        "rule_failures": rule_failures,
+        "pii": pii_totals,
+        "candidate_pairs": candidate_pairs_count
+    }
+

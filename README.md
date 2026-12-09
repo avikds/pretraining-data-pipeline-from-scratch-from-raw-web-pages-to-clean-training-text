@@ -23,6 +23,7 @@ python scaffold.py
 - [x] **11.** minhash_signature
 - [x] **12.** lsh_candidates
 - [x] **13.** cluster_duplicates
+- [x] **14.** run_pipeline
 
 ---
 
