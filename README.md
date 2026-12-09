@@ -18,6 +18,7 @@ python scaffold.py
 - [x] **6.** hashed_features
 - [x] **7.** QualityModel
 - [x] **8.** threshold_report
+- [x] **9.** dedup_lines
 
 ---
 

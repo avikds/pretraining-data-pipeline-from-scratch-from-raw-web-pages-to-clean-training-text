@@ -683,3 +683,70 @@ def threshold_report(scores, labels, threshold):
         "kept": float(kept)
     }
 
+# Step 9 - dedup_lines
+def dedup_lines(docs, max_docs=10):
+    """
+    Remove lines that appear in more than max_docs documents.
+
+    Each line is identified using stable_hash(line). A line is counted
+    only once per document, even if it appears multiple times within
+    that document.
+
+    Lines exceeding the document-frequency threshold are removed
+    from every document.
+
+    Args:
+        docs (list): List of document strings.
+        max_docs (int): Maximum number of documents in which a line
+                        may appear before being considered boilerplate.
+
+    Returns:
+        list: New list of documents with boilerplate lines removed.
+              The original document order is preserved.
+    """
+
+    # Count how many distinct documents contain each line hash.
+    line_counts = Counter()
+
+    # Store the hashes belonging to each document.
+    document_hashes = []
+
+    for doc in docs:
+
+        # Split the document into individual lines.
+        lines = doc.split("\n")
+
+        # Use a set so repeated occurrences within the same document
+        # contribute only once to the document frequency.
+        hashes = {stable_hash(line) for line in lines}
+
+        document_hashes.append(hashes)
+
+        # Update the document frequency for each distinct line hash.
+        line_counts.update(hashes)
+
+    # Identify hashes belonging to boilerplate lines.
+    # A line is boilerplate only when it appears in MORE than max_docs
+    # distinct documents.
+    boilerplate_hashes = {
+        line_hash
+        for line_hash, count in line_counts.items()
+        if count > max_docs
+    }
+
+    # Remove boilerplate lines from every document.
+    cleaned_docs = []
+
+    for doc in docs:
+
+        remaining_lines = [
+            line
+            for line in doc.split("\n")
+            if stable_hash(line) not in boilerplate_hashes
+        ]
+
+        # Reconstruct the document using the remaining lines.
+        cleaned_docs.append("\n".join(remaining_lines))
+
+    return cleaned_docs
+
