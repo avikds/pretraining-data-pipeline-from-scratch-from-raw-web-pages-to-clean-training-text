@@ -16,6 +16,7 @@ python scaffold.py
 - [x] **4.** mask_pii
 - [x] **5.** quality_rules
 - [x] **6.** hashed_features
+- [x] **7.** QualityModel
 
 ---
 

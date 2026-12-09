@@ -488,3 +488,117 @@ def hashed_features(text, dim=1024):
 
     return features
 
+# Step 7 - QualityModel
+class QualityModel:
+    """
+    Quality classifier based on two smoothed word distributions.
+
+    One distribution is learned from good-quality pages and another
+    from bad-quality pages. Each hashed word feature receives a weight
+    representing the difference between its log probabilities under
+    the two distributions.
+    """
+
+    def __init__(self, texts, labels, dim=1024, alpha=1.0):
+        """
+        Train the quality classifier using labelled page texts.
+
+        Args:
+            texts (list): List of page texts.
+            labels (list): Corresponding labels. True/1 indicates a
+                           good page; False/0 indicates a bad page.
+            dim (int): Number of hashed feature buckets.
+            alpha (float): Additive smoothing parameter.
+
+        Attributes:
+            dim (int): Number of feature buckets.
+            w (np.ndarray): Log-probability difference for each bucket.
+        """
+
+        if len(texts) != len(labels):
+            raise ValueError("texts and labels must have the same length.")
+
+        if dim <= 0:
+            raise ValueError("dim must be a positive integer.")
+
+        if alpha <= 0:
+            raise ValueError("alpha must be greater than 0.")
+
+        self.dim = dim
+
+        # Initialize feature-count distributions for both classes.
+        good_counts = np.zeros(dim, dtype=float)
+        bad_counts = np.zeros(dim, dtype=float)
+
+        # Track whether both classes are represented in the training data.
+        has_good = False
+        has_bad = False
+
+        # Convert each training text into hashed word-count features.
+        for text, label in zip(texts, labels):
+
+            features = hashed_features(text, dim)
+
+            if label:
+                # Accumulate feature counts from good-quality pages.
+                good_counts += features
+                has_good = True
+            else:
+                # Accumulate feature counts from bad-quality pages.
+                bad_counts += features
+                has_bad = True
+
+        if not has_good or not has_bad:
+            raise ValueError(
+                "Training data must contain both good and bad pages."
+            )
+
+        # Total word counts across the two classes.
+        good_total = good_counts.sum()
+        bad_total = bad_counts.sum()
+
+        # Calculate smoothed probability distributions.
+        # Add alpha to every bucket to avoid zero probabilities.
+        p_good = (good_counts + alpha) / (
+            good_total + alpha * dim
+        )
+
+        p_bad = (bad_counts + alpha) / (
+            bad_total + alpha * dim
+        )
+
+        # Calculate the log2 probability difference for each bucket.
+        # Positive weights indicate association with good pages.
+        # Negative weights indicate association with bad pages.
+        self.w = np.log2(p_good) - np.log2(p_bad)
+
+    def score(self, text):
+        """
+        Calculate the average quality score of a text.
+
+        The score is the mean feature weight across all words,
+        using hashed word counts.
+
+        Args:
+            text (str): Page text to evaluate.
+
+        Returns:
+            float: Average quality score.
+                   Positive values indicate good-quality text.
+                   Negative values indicate bad-quality text.
+                   Returns 0.0 for text containing no words.
+        """
+
+        # Convert the input text into hashed word-count features.
+        x = hashed_features(text, self.dim)
+
+        # Calculate the total number of words.
+        total_words = x.sum()
+
+        # Handle empty text.
+        if total_words == 0:
+            return 0.0
+
+        # Calculate the weighted mean of the word features.
+        return float(np.dot(x, self.w) / total_words)
+
