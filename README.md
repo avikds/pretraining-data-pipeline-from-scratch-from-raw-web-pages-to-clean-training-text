@@ -19,6 +19,7 @@ python scaffold.py
 - [x] **7.** QualityModel
 - [x] **8.** threshold_report
 - [x] **9.** dedup_lines
+- [x] **10.** word_shingles
 
 ---
 

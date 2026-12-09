@@ -750,3 +750,47 @@ def dedup_lines(docs, max_docs=10):
 
     return cleaned_docs
 
+# Step 10 - word_shingles
+def word_shingles(text, k=5):
+    """
+    Generate a set of word shingles from the input text.
+
+    A word shingle consists of k consecutive lowercased words,
+    joined together using single spaces.
+
+    If the text contains fewer than k words but at least one word,
+    a single shingle containing all words is returned.
+
+    If the text contains no words, an empty set is returned.
+
+    Args:
+        text (str): Input text.
+        k (int): Number of consecutive words per shingle. Defaults to 5.
+
+    Returns:
+        set: A set of distinct word shingles.
+    """
+
+    if k < 1:
+        raise ValueError("k must be at least 1.")
+
+    # Convert the text to lowercase and split it into words.
+    words = text.lower().split()
+
+    # Return an empty set when the text contains no words.
+    if not words:
+        return set()
+
+    # If fewer than k words are available, return one shingle
+    # containing all available words.
+    if len(words) < k:
+        return {" ".join(words)}
+
+    # Generate all consecutive sequences of k words.
+    shingles = {
+        " ".join(words[i:i + k])
+        for i in range(len(words) - k + 1)
+    }
+
+    return shingles
+
