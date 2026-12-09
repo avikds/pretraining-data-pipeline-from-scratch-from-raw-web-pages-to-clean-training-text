@@ -943,3 +943,107 @@ def lsh_candidates(signatures, bands=20):
     # Return unique candidate pairs in sorted order.
     return sorted(candidates)
 
+# Step 13 - cluster_duplicates
+def cluster_duplicates(shingle_sets, candidates, threshold=0.6):
+    """
+    Confirm near-duplicate document pairs and group them into clusters.
+
+    Candidate pairs are verified using their true Jaccard similarity.
+    Confirmed duplicate pairs are joined using the Union-Find algorithm.
+
+    Documents connected through multiple confirmed duplicate pairs
+    belong to the same cluster, even if their direct similarity is
+    below the specified threshold.
+
+    The representative of each cluster is its smallest document index.
+
+    Args:
+        shingle_sets (list): List containing one set of word shingles
+                             for each document.
+        candidates (list): Candidate document-index pairs (i, j).
+        threshold (float): Minimum Jaccard similarity required to
+                           confirm a duplicate pair. Defaults to 0.6.
+
+    Returns:
+        list: Python integers containing the representative index
+              of each document's cluster.
+    """
+
+    n = len(shingle_sets)
+
+    # Initialize the Union-Find data structure.
+    # Initially, every document belongs to its own cluster.
+    parent = list(range(n))
+    size = [1] * n
+
+    # Track the smallest document index in each component.
+    smallest = list(range(n))
+
+    def find(x):
+        """
+        Find the root of a document's component.
+
+        Path compression makes subsequent lookups more efficient.
+        """
+        if parent[x] != x:
+            parent[x] = find(parent[x])
+
+        return parent[x]
+
+    def union(x, y):
+        """
+        Merge the components containing documents x and y.
+
+        Union by size keeps the tree relatively shallow.
+        """
+        root_x = find(x)
+        root_y = find(y)
+
+        # Nothing to merge if both documents are already connected.
+        if root_x == root_y:
+            return
+
+        # Attach the smaller component to the larger component.
+        if size[root_x] < size[root_y]:
+            root_x, root_y = root_y, root_x
+
+        parent[root_y] = root_x
+        size[root_x] += size[root_y]
+
+        # Maintain the smallest document index in the merged component.
+        smallest[root_x] = min(
+            smallest[root_x],
+            smallest[root_y]
+        )
+
+    # Examine only the candidate pairs supplied to the function.
+    for i, j in candidates:
+
+        # Retrieve the shingle sets for the two documents.
+        set_i = shingle_sets[i]
+        set_j = shingle_sets[j]
+
+        # Calculate the intersection and union.
+        intersection = set_i & set_j
+        union_set = set_i | set_j
+
+        # Two empty sets are never considered duplicate documents.
+        if not union_set:
+            continue
+
+        # Calculate the true Jaccard similarity.
+        similarity = len(intersection) / len(union_set)
+
+        # Merge the documents only when their similarity
+        # meets or exceeds the specified threshold.
+        if similarity >= threshold:
+            union(i, j)
+
+    # Find the smallest index belonging to each document's cluster.
+    representatives = [
+        smallest[find(i)]
+        for i in range(n)
+    ]
+
+    return representatives
+
