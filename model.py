@@ -855,3 +855,91 @@ def minhash_signature(shingles, num_hashes=60, seed=0):
 
     return signature
 
+# Step 12 - lsh_candidates
+from collections import defaultdict
+
+
+def lsh_candidates(signatures, bands=20):
+    """
+    Find candidate near-duplicate document pairs using
+    Locality-Sensitive Hashing (LSH).
+
+    Each MinHash signature is divided into the specified number
+    of equal-sized bands. Two documents become candidate pairs
+    when their signature segments match exactly in at least
+    one band.
+
+    Args:
+        signatures (np.ndarray): Integer array of shape
+                                 (n_docs, num_hashes).
+        bands (int): Number of bands into which each signature
+                     is divided. Defaults to 20.
+
+    Returns:
+        list: Sorted list of unique (i, j) document-index pairs,
+              where i < j.
+
+    Raises:
+        ValueError: If signatures is not two-dimensional,
+                    if bands is not positive, or if bands
+                    does not divide num_hashes evenly.
+    """
+
+    # Convert the signatures into a NumPy array.
+    signatures = np.asarray(signatures)
+
+    # Ensure the signatures have the expected two-dimensional structure.
+    if signatures.ndim != 2:
+        raise ValueError("signatures must be a two-dimensional array.")
+
+    # Get the number of documents and hashes per signature.
+    n_docs, num_hashes = signatures.shape
+
+    # Validate the number of bands.
+    if bands <= 0 or num_hashes <= 0 or num_hashes % bands != 0:
+        raise ValueError(
+            "bands must be a positive integer that divides num_hashes."
+        )
+
+    # Calculate the number of signature entries in each band.
+    rows = num_hashes // bands
+
+    # A set ensures that candidate pairs found in multiple bands
+    # are included only once.
+    candidates = set()
+
+    # Process each band independently.
+    for band in range(bands):
+
+        # Dictionary mapping each band signature to document indices.
+        buckets = defaultdict(list)
+
+        # Calculate the starting and ending positions of this band.
+        start = band * rows
+        end = start + rows
+
+        # Place each document into its corresponding bucket.
+        for i in range(n_docs):
+
+            # Convert the signature segment into a hashable tuple.
+            band_signature = tuple(signatures[i, start:end])
+
+            # Store the document index in the matching bucket.
+            buckets[band_signature].append(i)
+
+        # Documents sharing a bucket become candidate pairs.
+        for document_indices in buckets.values():
+
+            # Generate unique pairs within the current bucket.
+            for i in range(len(document_indices)):
+                for j in range(i + 1, len(document_indices)):
+
+                    doc_i = document_indices[i]
+                    doc_j = document_indices[j]
+
+                    # Store each pair in ascending index order.
+                    candidates.add((doc_i, doc_j))
+
+    # Return unique candidate pairs in sorted order.
+    return sorted(candidates)
+
