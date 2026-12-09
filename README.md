@@ -20,6 +20,7 @@ python scaffold.py
 - [x] **8.** threshold_report
 - [x] **9.** dedup_lines
 - [x] **10.** word_shingles
+- [x] **11.** minhash_signature
 
 ---
 

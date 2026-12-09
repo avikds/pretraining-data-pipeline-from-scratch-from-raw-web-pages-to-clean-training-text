@@ -794,3 +794,64 @@ def word_shingles(text, k=5):
 
     return shingles
 
+# Step 11 - minhash_signature
+MERSENNE = (1 << 31) - 1
+
+
+def minhash_signature(shingles, num_hashes=60, seed=0):
+    """
+    Generate a MinHash signature for a set of word shingles.
+
+    Each shingle is converted into an integer using stable_hash().
+    Multiple hash functions are then applied, and the minimum
+    hash value for each function becomes an entry in the signature.
+
+    Args:
+        shingles (set): Set of word shingles.
+        num_hashes (int): Number of hash functions to use.
+                          Defaults to 60.
+        seed (int): Random seed for reproducibility.
+                    Defaults to 0.
+
+    Returns:
+        np.ndarray: Integer NumPy array of shape (num_hashes,)
+                    with dtype int64.
+
+                    For an empty shingle set, every entry is
+                    initialized to MERSENNE.
+    """
+
+    # Create a reproducible random number generator.
+    rng = np.random.default_rng(seed)
+
+    # Generate coefficients for the MinHash functions.
+    # a values are drawn from [1, MERSENNE).
+    a = rng.integers(1, MERSENNE, size=num_hashes)
+
+    # b values are drawn from [0, MERSENNE).
+    b = rng.integers(0, MERSENNE, size=num_hashes)
+
+    # Initialize the signature with the maximum possible value.
+    signature = np.full(
+        num_hashes,
+        MERSENNE,
+        dtype=np.int64
+    )
+
+    # Sort the shingles to ensure deterministic traversal.
+    # The minimum operation also makes the final result independent
+    # of the original set iteration order.
+    for shingle in sorted(shingles):
+
+        # Convert the shingle into an integer hash value.
+        x_s = stable_hash(shingle) % MERSENNE
+
+        # Apply all MinHash functions:
+        # h_i(s) = (a_i * x_s + b_i) mod MERSENNE.
+        hash_values = (a * x_s + b) % MERSENNE
+
+        # Keep the minimum hash value for every hash function.
+        signature = np.minimum(signature, hash_values)
+
+    return signature
+
