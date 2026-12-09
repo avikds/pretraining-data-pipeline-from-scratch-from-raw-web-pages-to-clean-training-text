@@ -602,3 +602,84 @@ class QualityModel:
         # Calculate the weighted mean of the word features.
         return float(np.dot(x, self.w) / total_words)
 
+# Step 8 - threshold_report
+def threshold_report(scores, labels, threshold):
+    """
+    Evaluate a filtering threshold using precision, recall, and kept rate.
+
+    A page is retained when its quality score is greater than or
+    equal to the specified threshold.
+
+    Args:
+        scores (list or np.ndarray): Quality scores, one per page.
+        labels (list or np.ndarray): True labels, where True/1
+                                     represents a good page and
+                                     False/0 represents a bad page.
+        threshold (float): Minimum score required to retain a page.
+
+    Returns:
+        dict: Dictionary containing three Python float values:
+            - precision: Fraction of retained pages that are good.
+            - recall: Fraction of all good pages that are retained.
+            - kept: Fraction of all pages that are retained.
+
+        Returns 0.0 for a metric when its denominator is zero.
+    """
+
+    # Convert inputs into NumPy arrays.
+    scores = np.asarray(scores)
+    labels = np.asarray(labels, dtype=bool)
+
+    # Ensure that each score has a corresponding label.
+    if scores.ndim != 1 or labels.ndim != 1:
+        raise ValueError("scores and labels must be one-dimensional.")
+
+    if len(scores) != len(labels):
+        raise ValueError("scores and labels must have the same length.")
+
+    # Determine which pages are retained by the threshold.
+    kept_mask = scores >= threshold
+
+    # Count the total number of pages.
+    total_pages = len(scores)
+
+    # Count the number of retained pages.
+    kept_count = int(np.sum(kept_mask))
+
+    # Count the total number of good pages.
+    good_count = int(np.sum(labels))
+
+    # Count the number of good pages that are retained.
+    true_positives = int(np.sum(kept_mask & labels))
+
+    # Calculate precision.
+    # Return 0.0 when no pages are retained.
+    precision = (
+        true_positives / kept_count
+        if kept_count > 0
+        else 0.0
+    )
+
+    # Calculate recall.
+    # Return 0.0 when there are no good pages.
+    recall = (
+        true_positives / good_count
+        if good_count > 0
+        else 0.0
+    )
+
+    # Calculate the fraction of all pages retained.
+    # Return 0.0 when the input contains no pages.
+    kept = (
+        kept_count / total_pages
+        if total_pages > 0
+        else 0.0
+    )
+
+    # Return all metrics as Python floats.
+    return {
+        "precision": float(precision),
+        "recall": float(recall),
+        "kept": float(kept)
+    }
+
