@@ -11,6 +11,7 @@ python scaffold.py
 ## Steps
 
 - [x] **1.** html_to_text
+- [x] **2.** CharLM
 
 ---
 
