@@ -1,2 +1,17 @@
-# pretraining-data-pipeline-from-scratch-from-raw-web-pages-to-clean-training-text
-A language model learns whatever its training text contains, so the text has to be prepared before any training starts. This project builds that preparation step by step, in plain Python and NumPy, on a small synthetic web that is generated from a seed: 300 pages with navigation bars, cookie banners, scripts, styles and HTML entities, written in…
+# Pretraining Data Pipeline from Scratch: From Raw Web Pages to Clean Training Text
+
+A language model learns whatever its training text contains, so the text has to be prepared before any training starts. This project builds that preparation step by step, in plain Python and NumPy, on a small synthetic web that is generated from a seed: 300 pages with navigation bars, cookie banners, scripts, styles and HTML entities, written in English, Spanish-like and German-like text, with e-mail addresses, phone numbers and IP addresses, pages of keyword stuffing, pages of symbols or encoded data, empty pages, link lists, and articles republished with small edits. You write the HTML-to-text extraction, a character n-gram language model with smoothing and a language identifier built on it, masking of personal data, rule-based quality filters, a hashed-feature quality classifier with a threshold chosen from precision and recall, removal of lines that repeat across the crawl, and near-duplicate detection with word shingles, MinHash signatures, locality-sensitive hashing and union-find. The last step joins everything into one pipeline that reports what each stage removed. The final script runs the pipeline on the crawl, prints the fate of every kind of page, and then trains the same n-gram model on the text after each stage and measures it in bits per character on clean held-out articles. With the default seed, 138 of the 300 pages are kept, and the score falls at every stage: from 1.720 bits per character for a model trained on the raw page source, to 1.210 after extraction, to 1.116 for the model trained on the cleaned text, which equals to three decimals the score of a model trained on the generator's own clean articles.
+
+## How to run
+
+```bash
+python scaffold.py
+```
+
+## Steps
+
+- [x] **1.** html_to_text
+
+---
+
+Built on Deep-ML.
